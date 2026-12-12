@@ -20,6 +20,10 @@ export default defineConfig([
     languageOptions: {
       globals: { ...globals.browser, ...globals.jest, ...globals.node },
     },
+    rules: {
+      // Fast Refresh is irrelevant for tests; helpers may export non-components.
+      'react-refresh/only-export-components': 'off',
+    },
   },
   {
     // CommonJS config files (babel.config.cjs, jest.config.cjs) and CJS mocks

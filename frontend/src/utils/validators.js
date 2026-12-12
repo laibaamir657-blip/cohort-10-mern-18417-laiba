@@ -1,0 +1,80 @@
+// Client-side checks that mirror the backend rules (backend/src/middlewares/validate.js).
+// The backend still validates everything; these only give faster, clearer feedback.
+// Each validate* function returns an error message, or '' when the value is valid.
+
+export const NAME_MAX = 100;
+export const EMAIL_MAX = 255;
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX_BYTES = 72; // bcrypt ignores everything after 72 bytes
+
+// Same pattern as the backend: something@something.something, no spaces.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Number of bytes the text takes in UTF-8 (é = 2, most emoji = 4). */
+export function utf8ByteLength(text) {
+  return new TextEncoder().encode(text).length;
+}
+
+/** Same normalization as the backend: trim + lowercase. */
+export function normalizeEmail(email) {
+  return String(email ?? '').trim().toLowerCase();
+}
+
+export function validateName(name) {
+  const trimmed = String(name ?? '').trim();
+  if (!trimmed) return 'Name is required';
+  if (trimmed.length > NAME_MAX) return `Name must be at most ${NAME_MAX} characters`;
+  return '';
+}
+
+export function validateEmail(email) {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return 'Email is required';
+  if (normalized.length > EMAIL_MAX) return `Email must be at most ${EMAIL_MAX} characters`;
+  if (!EMAIL_PATTERN.test(normalized)) return 'Enter a valid email address';
+  return '';
+}
+
+/** For login: the backend only requires a non-empty password. */
+export function validateLoginPassword(password) {
+  return password ? '' : 'Password is required';
+}
+
+/** For signup: 8 characters minimum, 72 bytes (UTF-8) maximum. */
+export function validateNewPassword(password) {
+  if (!password) return 'Password is required';
+  if (password.length < PASSWORD_MIN) return `Password must be at least ${PASSWORD_MIN} characters`;
+  if (utf8ByteLength(password) > PASSWORD_MAX_BYTES) {
+    return `Password is too long: max ${PASSWORD_MAX_BYTES} bytes (accented letters and emoji count as 2–4)`;
+  }
+  return '';
+}
+
+export function validatePasswordConfirmation(password, confirmPassword) {
+  if (!confirmPassword) return 'Please confirm your password';
+  if (password !== confirmPassword) return 'Passwords do not match';
+  return '';
+}
+
+/** Removes empty messages: {} means the form is valid. */
+function compact(errors) {
+  return Object.fromEntries(Object.entries(errors).filter(([, message]) => message));
+}
+
+/** @returns {Record<string,string>} field -> message, empty object if valid */
+export function validateLoginForm({ email, password }) {
+  return compact({
+    email: validateEmail(email),
+    password: validateLoginPassword(password),
+  });
+}
+
+/** @returns {Record<string,string>} field -> message, empty object if valid */
+export function validateSignupForm({ name, email, password, confirmPassword }) {
+  return compact({
+    name: validateName(name),
+    email: validateEmail(email),
+    password: validateNewPassword(password),
+    confirmPassword: validatePasswordConfirmation(password, confirmPassword),
+  });
+}

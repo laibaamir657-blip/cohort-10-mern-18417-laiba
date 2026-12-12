@@ -9,6 +9,9 @@ module.exports = {
     '\\.(css|less|scss)$': 'identity-obj-proxy',
     '\\.(png|jpe?g|gif|webp|avif|svg|ico)$': '<rootDir>/test/mocks/fileMock.js',
   },
+  // Every test starts with fresh mocks: calls AND implementations are reset
+  // (in Jest 30, restoreMocks alone doesn't touch mocks made in jest.mock factories).
+  resetMocks: true,
   restoreMocks: true,
   collectCoverageFrom: [
     'src/**/*.{js,jsx}',

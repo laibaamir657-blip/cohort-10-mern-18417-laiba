@@ -208,7 +208,8 @@ frontend/
   - Query by role or label (`getByRole`, `getByLabelText`), and use `userEvent` for interactions.
   - Mock the API layer (`jest.mock('../api/authApi')`) or `global.fetch` (`test/helpers/fetchMock.js`). Never call the real backend.
 - Wrap components that use routing in `MemoryRouter`, and components that use auth in `AuthContext.Provider` or `AuthProvider`.
-- `restoreMocks: true` is on, and localStorage is cleared after each test.
+- `resetMocks` and `restoreMocks` are on, so every test starts with fresh mocks. Set each mock's return value inside the test that needs it. localStorage is cleared after each test.
+- Full-app page tests use `renderApp([url])` from `test/helpers/renderApp.jsx` (real routes and AuthProvider, API layer mocked).
 
 ## How to work with me
 
