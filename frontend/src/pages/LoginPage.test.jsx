@@ -4,13 +4,21 @@ import userEvent from '@testing-library/user-event';
 import { renderApp } from '../../test/helpers/renderApp';
 import { authApi } from '../api/authApi';
 import { ApiError } from '../api/client';
+import { notesApi } from '../api/notesApi';
 import { tokenStorage } from '../utils/tokenStorage';
 
 jest.mock('../api/authApi', () => ({
   authApi: { login: jest.fn(), signup: jest.fn(), logout: jest.fn(), me: jest.fn() },
 }));
+jest.mock('../api/notesApi', () => ({
+  notesApi: { list: jest.fn(), get: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn() },
+}));
 
-const ANN = { id: 1, name: 'Ann', email: 'ann@example.com' };
+const ANN = { id: 1, name: 'Ann', email: 'ann@example.com', createdAt: '2026-01-15T10:00:00.000Z' };
+
+beforeEach(() => {
+  notesApi.list.mockResolvedValue([]); // the dashboard loads notes after login
+});
 
 async function fillAndSubmit(user, { email = 'ann@example.com', password = 'Secret123' } = {}) {
   if (email) await user.type(screen.getByLabelText('Email'), email);
@@ -33,13 +41,14 @@ describe('LoginPage', () => {
 
   it('goes back to the page the user originally wanted', async () => {
     authApi.login.mockResolvedValue({ user: ANN, token: 'jwt' });
+    authApi.me.mockResolvedValue(ANN); // the profile page loads /auth/me
     const user = userEvent.setup();
-    renderApp(['/notes/5']); // protected -> redirected to /login
+    renderApp(['/profile']); // protected -> redirected to /login
 
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
     await fillAndSubmit(user);
 
-    expect(await screen.findByRole('heading', { name: 'Edit note #5' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
   });
 
   it('shows the backend error in an alert and stays on the page', async () => {

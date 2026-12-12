@@ -56,6 +56,26 @@ export function validatePasswordConfirmation(password, confirmPassword) {
   return '';
 }
 
+// ---------- Notes ----------
+
+export const TITLE_MAX = 255;
+export const SEARCH_MAX = 100;
+export const CONTENT_MAX_BYTES = 500 * 1024; // backend limit: ~500 KB of HTML
+
+export function validateNoteTitle(title) {
+  const trimmed = String(title ?? '').trim();
+  if (!trimmed) return 'Title is required';
+  if (trimmed.length > TITLE_MAX) return `Title must be at most ${TITLE_MAX} characters`;
+  return '';
+}
+
+export function validateNoteContent(content) {
+  if (content && utf8ByteLength(content) > CONTENT_MAX_BYTES) {
+    return 'The note is too long (max 500 KB). Please shorten it.';
+  }
+  return '';
+}
+
 /** Removes empty messages: {} means the form is valid. */
 function compact(errors) {
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message));
@@ -66,6 +86,14 @@ export function validateLoginForm({ email, password }) {
   return compact({
     email: validateEmail(email),
     password: validateLoginPassword(password),
+  });
+}
+
+/** @returns {Record<string,string>} field -> message, empty object if valid */
+export function validateNoteForm({ title, content }) {
+  return compact({
+    title: validateNoteTitle(title),
+    content: validateNoteContent(content),
   });
 }
 

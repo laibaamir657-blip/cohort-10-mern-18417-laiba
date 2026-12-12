@@ -6,6 +6,7 @@ import {
   validateLoginPassword,
   validateName,
   validateNewPassword,
+  validateNoteForm,
   validatePasswordConfirmation,
   validateSignupForm,
 } from './validators';
@@ -101,6 +102,26 @@ describe('validators', () => {
       expect(validatePasswordConfirmation('Secret123', '')).toBe('Please confirm your password');
       expect(validatePasswordConfirmation('Secret123', 'Secret124')).toBe('Passwords do not match');
       expect(validatePasswordConfirmation('Secret123', 'Secret123')).toBe('');
+    });
+  });
+
+  describe('note validators', () => {
+    it('validateNoteForm requires a title of at most 255 characters', () => {
+      expect(validateNoteForm({ title: 'Shopping', content: '' })).toEqual({});
+      expect(validateNoteForm({ title: '   ', content: '' })).toEqual({ title: 'Title is required' });
+      expect(validateNoteForm({ title: 'a'.repeat(255) })).toEqual({});
+      expect(validateNoteForm({ title: 'a'.repeat(256) })).toEqual({
+        title: 'Title must be at most 255 characters',
+      });
+    });
+
+    it('validateNoteForm limits the content to 500 KB (bytes, not characters)', () => {
+      expect(validateNoteForm({ title: 'T', content: 'a'.repeat(500 * 1024) })).toEqual({});
+      expect(validateNoteForm({ title: 'T', content: 'a'.repeat(500 * 1024 + 1) })).toEqual({
+        content: 'The note is too long (max 500 KB). Please shorten it.',
+      });
+      // 300 000 characters but 600 000 bytes
+      expect(validateNoteForm({ title: 'T', content: 'é'.repeat(300_000) })).toHaveProperty('content');
     });
   });
 

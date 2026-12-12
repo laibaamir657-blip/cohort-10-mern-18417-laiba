@@ -4,11 +4,19 @@ import userEvent from '@testing-library/user-event';
 import { renderApp } from '../../test/helpers/renderApp';
 import { authApi } from '../api/authApi';
 import { ApiError } from '../api/client';
+import { notesApi } from '../api/notesApi';
 import { tokenStorage } from '../utils/tokenStorage';
 
 jest.mock('../api/authApi', () => ({
   authApi: { login: jest.fn(), signup: jest.fn(), logout: jest.fn(), me: jest.fn() },
 }));
+jest.mock('../api/notesApi', () => ({
+  notesApi: { list: jest.fn(), get: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn() },
+}));
+
+beforeEach(() => {
+  notesApi.list.mockResolvedValue([]); // the dashboard loads notes after signup
+});
 
 const ANN = { id: 1, name: 'Ann', email: 'ann@example.com' };
 const VALID = { name: 'Ann', email: 'ann@example.com', password: 'Secret123', confirmPassword: 'Secret123' };

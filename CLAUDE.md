@@ -194,6 +194,11 @@ frontend/
   - `link: { openOnClick: false, autolink: true, defaultProtocol: 'https', protocols: ['http', 'https', 'mailto'] }`
   - Don't add image, table or other extensions whose tags the backend would strip.
 - The server is the source of truth: after saving, show the `content` returned by the API, not the local editor HTML.
+- The editor lives in `components/RichTextEditor.jsx`. Its toolbar is the named export `EditorToolbar`, which can be tested with a fake editor.
+- `NoteEditorPage` is lazy-loaded in `App.jsx`, so TipTap is only downloaded when a note is opened. Keep TipTap imports out of other pages.
+- Previews (e.g. `NoteCard`) use `utils/html.js` (`DOMParser` + `textContent`): plain text only.
+- Links are checked with `utils/links.js`: http, https and mailto only.
+- Confirmations (delete, discard unsaved changes) use `window.confirm`; tests mock it with `jest.spyOn(window, 'confirm')`.
 
 ### Tests (Jest + React Testing Library)
 
@@ -210,6 +215,9 @@ frontend/
 - Wrap components that use routing in `MemoryRouter`, and components that use auth in `AuthContext.Provider` or `AuthProvider`.
 - `resetMocks` and `restoreMocks` are on, so every test starts with fresh mocks. Set each mock's return value inside the test that needs it. localStorage is cleared after each test.
 - Full-app page tests use `renderApp([url])` from `test/helpers/renderApp.jsx` (real routes and AuthProvider, API layer mocked).
+  - For a logged-in start: `tokenStorage.set('jwt')` plus `authApi.me.mockResolvedValue(user)`.
+  - Mock every API the rendered pages call, e.g. `notesApi.list` whenever the dashboard is shown.
+- Page tests replace `RichTextEditor` with a `<textarea>` via `jest.mock` (TipTap can't be typed into in jsdom). The real editor is covered in `RichTextEditor.test.jsx`.
 
 ## How to work with me
 
