@@ -12,7 +12,7 @@ A full-stack **Notes App** (MERN-style, but with MySQL instead of MongoDB), buil
 Repo layout:
 
 - `backend/`: Node.js + Express API (exists)
-- `frontend/`: React app created with Vite (comes later)
+- `frontend/`: React app created with Vite (JavaScript, ESLint)
 
 Environment: Windows, **cmd** in the VS Code terminal. Give commands in cmd syntax
 (for example `copy`, not `cp`, and `set VAR=value`, not `export`).
@@ -109,6 +109,106 @@ backend/
 - Test all three layers: **controllers, services, repositories**.
 - Unit tests stub the layer below with Sinon (services stub repositories, repositories stub the DB pool), so they run without a real database.
 - Restore Sinon stubs after each test (`sinon.restore()` in `afterEach`).
+
+## Frontend conventions
+
+### Basics
+
+- React 19 + Vite, **JavaScript (no TypeScript)**, ES modules (`frontend/package.json` has `"type": "module"`).
+  Config files that must be CommonJS use `.cjs` (`babel.config.cjs`, `jest.config.cjs`).
+- Function components and hooks only.
+- Routing with `react-router-dom` (v7). `main.jsx` sets up `BrowserRouter` → `AuthProvider` → `App`.
+  `App.jsx` only declares the routes, so tests can wrap it in a `MemoryRouter`.
+- Styling: **plain CSS only**, one global stylesheet `src/index.css`.
+  - Design tokens are CSS variables in `:root`; use them, don't hard-code colours.
+  - Simple BEM-like class names (`navbar__links`, `btn btn--primary`).
+  - Responsive: mobile-first friendly, flex/grid, a breakpoint at 600px.
+- `npm run lint` must pass with no warnings.
+
+### Folder structure (`frontend/src`)
+
+```
+frontend/
+  src/
+    api/          # client.js (fetch wrapper, ApiError), authApi.js, notesApi.js; the ONLY place that calls fetch
+    context/      # AuthContext.js (createContext), AuthProvider.jsx (state + actions)
+    components/   # shared UI: Layout, Navbar, ProtectedRoute, PublicOnlyRoute, LoadingScreen
+    pages/        # one component per route: Login, Signup, Dashboard, NoteEditor, Profile, NotFound
+    hooks/        # custom hooks, e.g. useAuth()
+    utils/        # small helpers, e.g. tokenStorage
+    config.js     # the ONLY file that reads import.meta.env
+    App.jsx       # routes
+    main.jsx      # mounts the app
+    index.css     # global styles + CSS variables
+  test/           # Jest setup, polyfills, mocks and helpers (tests themselves live next to the code)
+```
+
+- Files that export a React component are `.jsx` and export only components (react-refresh lint rule).
+  Contexts, hooks and helpers live in their own `.js` files.
+
+### Routes
+
+| Path | Access |
+|---|---|
+| `/login`, `/signup` | public; logged-in users are redirected to `/` (`PublicOnlyRoute`) |
+| `/`, `/notes/new`, `/notes/:id`, `/profile` | protected; logged-out users are redirected to `/login` (`ProtectedRoute`) |
+| `*` | 404 page |
+
+### API access
+
+- Components and pages **never call `fetch` directly**. They use `authApi` / `notesApi`, which use `api` from `src/api/client.js`.
+- `client.js`:
+  - prefixes the path with `API_URL`
+  - sends JSON and adds `Authorization: Bearer <token>` when a token is stored (`auth: false` turns that off, used for login and signup)
+  - parses the JSON response
+  - throws `ApiError` (`status`, `message`, `requestId`) for every error; `status` 0 means the server could not be reached
+- **On a 401 from a call that sent a token**, the client clears the token and calls the unauthorized handler. `AuthProvider` registers that handler; it clears the session and navigates to `/login`. A 401 from login (wrong password) does not log anyone out.
+- Show `error.message` to the user (it is safe, it comes from the backend). For unexpected errors, also show `requestId` so the error can be found in the backend logs.
+- `API_URL` comes from `VITE_API_URL`, with fallback `/api`. In development the Vite proxy forwards `/api` to `http://localhost:5000`, so there are no CORS issues.
+- `frontend/.env` is optional and git-ignored. `VITE_*` values end up in the public bundle, so **never put secrets in them**.
+- **Only `src/config.js` may use `import.meta.env`.** Jest can't run `import.meta`, and `test/setupTests.js` mocks that one file.
+
+### Auth
+
+- State lives in `AuthProvider` and is read with `useAuth()`. It provides `user`, `token`, `isAuthenticated`, `initializing`, `login()`, `signup()` and `logout()`.
+- On startup, if a token is stored, it loads the user with `GET /api/auth/me`. If that fails, the session is cleared.
+- `logout()` calls `POST /api/auth/logout`, then **always** clears the local session, even if the call fails.
+- The token is stored in `localStorage` under the single key `notesApp.token`, through `utils/tokenStorage.js` (wrapped in try/catch).
+- **Known trade-off:** any script running on the page can read `localStorage`, so an XSS bug could steal the token. Mitigations:
+  - The backend sanitizes all note HTML before saving.
+  - The frontend **never uses `dangerouslySetInnerHTML`** with content that wasn't sanitized by the server.
+  - Saved note HTML is rendered through TipTap (read-only editor), or as plain text for previews.
+  - No other third-party scripts are loaded.
+
+### Rich text editor (TipTap v3)
+
+- Packages: `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`.
+  - In v3, **StarterKit already includes Link and Underline.** Configure them through `StarterKit.configure({ link: {...}, underline: {...} })`.
+  - Don't install or register `@tiptap/extension-link` or `@tiptap/extension-underline` separately; that gives a "duplicate extension" error.
+- The editor output must stay within the backend `sanitize-html` allow-list:
+  - allowed tags: `p, br, strong, em, u, s, h1–h3, ul, ol, li, blockquote, code, pre, a, span`
+  - links: only `http`, `https` and `mailto`
+- So configure StarterKit with:
+  - `heading: { levels: [1, 2, 3] }`
+  - `horizontalRule: false` (no `<hr>`)
+  - `link: { openOnClick: false, autolink: true, defaultProtocol: 'https', protocols: ['http', 'https', 'mailto'] }`
+  - Don't add image, table or other extensions whose tags the backend would strip.
+- The server is the source of truth: after saving, show the `content` returned by the API, not the local editor HTML.
+
+### Tests (Jest + React Testing Library)
+
+- `npm test` runs Jest. `npm run test:coverage` also writes `coverage/lcov.info` for SonarQube.
+- Test files sit next to the code: `Something.test.jsx` beside `Something.jsx`.
+- Shared setup lives in `test/`:
+  - `polyfills.js`: TextEncoder for React Router
+  - `setupTests.js`: jest-dom matchers, the `config.js` mock, clearing localStorage
+  - `mocks/` and `helpers/`, e.g. `fetchMock.js`
+- Config: `jest.config.cjs` (jsdom; CSS → `identity-obj-proxy`; images → `test/mocks/fileMock.js`) and `babel.config.cjs`.
+- Test behaviour the way a user sees it:
+  - Query by role or label (`getByRole`, `getByLabelText`), and use `userEvent` for interactions.
+  - Mock the API layer (`jest.mock('../api/authApi')`) or `global.fetch` (`test/helpers/fetchMock.js`). Never call the real backend.
+- Wrap components that use routing in `MemoryRouter`, and components that use auth in `AuthContext.Provider` or `AuthProvider`.
+- `restoreMocks: true` is on, and localStorage is cleared after each test.
 
 ## How to work with me
 
